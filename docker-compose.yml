@@ -1,0 +1,62 @@
+services:
+  clsi:
+    build:
+      context: ./clsi
+      dockerfile: Dockerfile
+    container_name: autogenex-clsi
+    restart: unless-stopped
+    ports:
+      - "3013:3013"
+    environment:
+      LISTEN_ADDRESS: "0.0.0.0"
+      DOCKER_RUNNER: "false"
+      TEXLIVE_IMAGE: "texlive/texlive:latest"
+      ALLOWED_IMAGES: "texlive/texlive:latest"
+      TEXLIVE_IMAGE_USER: "root"
+      COMPILES_HOST_DIR: ${PWD}/compiles
+    # volumes:
+    #   - /var/run/docker.sock:/var/run/docker.sock
+    #   - ./compiles:/app/compiles
+    #   - ./cache:/app/cache
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./compiles:/overleaf/services/clsi/compiles
+      - ./cache:/overleaf/services/clsi/cache
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      MONGO_URI: mongodb://mongo:27017/autogenex
+
+      CLSI_URL: http://clsi:3013
+      CLSI_HTTP_TIMEOUT_MS: "900000" # 15 minutes
+
+      # CLSI must reach API from inside docker network
+      API_INTERNAL_BASE_URL: http://api:3000
+    depends_on:
+      - mongo
+      - clsi
+    ports:
+      - "3000:3000"
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  frontend:
+    build: ./autogenex-frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
+volumes:
+  mongo_data:
